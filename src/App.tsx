@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import {
   View,
   Text,
@@ -21,7 +21,8 @@ import {
   Shield,
   ArrowLeft,
   Coffee,
-  ChefHat
+  ChefHat,
+  Download
 } from "lucide-react";
 
 // Context
@@ -74,6 +75,46 @@ function MainApp() {
   const { user, role, loading, logout, usersList } = useAuth();
   const [selectedArea, setSelectedArea] = useState<string | null>(null);
   const [currentRoute, setCurrentRoute] = useState("Dashboard");
+  const [deferredPrompt, setDeferredPrompt] = useState<any>(null);
+  const [isStandalone, setIsStandalone] = useState<boolean>(false);
+
+  useEffect(() => {
+    // Comprobar si la app ya está instalada y ejecutándose a pantalla completa
+    const checkStandalone = window.matchMedia('(display-mode: standalone)').matches 
+      || (window.navigator as any).standalone 
+      || document.referrer.includes('android-app://');
+      
+    setIsStandalone(checkStandalone);
+
+    const handleBeforeInstallPrompt = (e: any) => {
+      // Previene que Chrome muestre el mini-infobar automático
+      e.preventDefault();
+      // Guarda el evento para dispararlo al hacer clic en tu botón
+      setDeferredPrompt(e);
+    };
+
+    window.addEventListener('beforeinstallprompt', handleBeforeInstallPrompt);
+
+    return () => {
+      window.removeEventListener('beforeinstallprompt', handleBeforeInstallPrompt);
+    };
+  }, []);
+
+  const handleInstallClick = async () => {
+    if (!deferredPrompt) {
+      // Si deferredPrompt es null (por ejemplo en iPhone o si Chrome no lo disparó aún), 
+      // le da instrucciones claras al usuario.
+      alert("Para instalar la App:\n1. Toca los 3 puntos (⋮) de Chrome o el botón compartir de Safari.\n2. Selecciona 'Instalar aplicación' o 'Añadir a la pantalla de inicio'.");
+      return;
+    }
+
+    // Muestra el prompt de instalación nativo de Android/Chrome
+    deferredPrompt.prompt();
+    const { outcome } = await deferredPrompt.userChoice;
+    if (outcome === 'accepted') {
+      setDeferredPrompt(null);
+    }
+  };
 
   const navigation = {
     navigate: (route: string) => {
@@ -171,6 +212,16 @@ function MainApp() {
 
           <View style={styles.headerRight}>
             <View style={{ flexDirection: "row", alignItems: "center" }}>
+              {/* Mostrar botón de instalación si NO está abierta como app ya instalada */}
+              {!isStandalone && (
+                <TouchableOpacity
+                  style={styles.installBtn}
+                  onPress={handleInstallClick}
+                >
+                  <Download size={14} color="#0038A8" style={{ marginRight: 4 }} />
+                  <Text style={styles.installBtnText}>Instalar App</Text>
+                </TouchableOpacity>
+              )}
               {!isAdmin && userAreas.length > 1 && (
                 <TouchableOpacity
                   style={styles.changeAreaBtn}
@@ -298,6 +349,20 @@ const styles = StyleSheet.create({
     marginRight: 6,
   },
   changeAreaText: {
+    color: "#0038A8",
+    fontSize: 12,
+    fontWeight: "700",
+  },
+  installBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    backgroundColor: "#fbbf24",
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 14,
+    marginRight: 6,
+  },
+  installBtnText: {
     color: "#0038A8",
     fontSize: 12,
     fontWeight: "700",
