@@ -1,0 +1,6 @@
+{
+  "name": "Sucré Salé - Inventario",
+  "description": "Sistema de gestión de inventario y cocina para Sucré Salé, con colores de marca integrados.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
