@@ -262,9 +262,11 @@ export default function InventoryScreen() {
         showsVerticalScrollIndicator={false}
       />
 
+{role !== 'bodega' && (
       <TouchableOpacity style={styles.fab} onPress={() => handleOpenModal()}>
         <Text style={styles.fabIcon}>+</Text>
       </TouchableOpacity>
+      )}
 
       <Modal visible={modalVisible} animationType="slide" transparent={true}>
         <KeyboardAvoidingView

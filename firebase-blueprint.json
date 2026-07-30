@@ -1,0 +1,15 @@
+{
+  "schema": {
+    "users": {
+      "__type__": "collection",
+      "__document__": {
+        "email": { "type": "string", "required": true },
+        "name": { "type": "string", "required": true },
+        "role": { "type": "string", "required": true },
+        "status": { "type": "string", "required": true },
+        "areas": { "type": "array", "items": { "type": "string" }, "required": true },
+        "createdAt": { "type": "timestamp", "required": true }
+      }
+    }
+  }
+}

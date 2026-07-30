@@ -147,11 +147,27 @@ function MainApp() {
   }
 
   const isAdmin = role === "admin" || role === "super_admin";
+  const isBodega = role === "bodega";
   const currentUserData = usersList.find(u => u.email.toLowerCase() === user.email.toLowerCase());
   const userAreas = currentUserData?.areas || [];
 
+  useEffect(() => {
+    if (user && !isAdmin && !isBodega && !selectedArea) {
+      if (userAreas.length === 1) {
+        const areaName = userAreas[0];
+        setSelectedArea(areaName);
+        if (areaName === "Cocina") setCurrentRoute("Producción");
+        if (areaName === "Barra") setCurrentRoute("Ventas");
+        if (areaName === "Salón") setCurrentRoute("Ventas");
+      } else if (userAreas.length === 0) {
+        setSelectedArea("Ninguna");
+        setCurrentRoute("Ventas");
+      }
+    }
+  }, [user, isAdmin, selectedArea, userAreas]);
+
   // Authenticated Area Selection for Staff with multiple areas
-  if (!isAdmin && !selectedArea) {
+  if (!isAdmin && !isBodega && !selectedArea) {
     if (userAreas.length > 1) {
       return (
         <AreaSelectionScreen
@@ -165,24 +181,21 @@ function MainApp() {
           }}
         />
       );
-    } else if (userAreas.length === 1) {
-      const areaName = userAreas[0];
-      setSelectedArea(areaName);
-      if (areaName === "Cocina") setCurrentRoute("Producción");
-      if (areaName === "Barra") setCurrentRoute("Ventas");
-      if (areaName === "Salón") setCurrentRoute("Ventas");
-      return null; 
-    } else {
-      setSelectedArea("Ninguna");
-      setCurrentRoute("Ventas");
-      return null;
     }
+    // Para 1 o 0 áreas, el useEffect actualizará el estado y volverá a renderizar
+    return (
+      <View style={[styles.container, { justifyContent: "center", alignItems: "center" }]}>
+        <ActivityIndicator size="large" color="#0038A8" />
+      </View>
+    );
   }
 
   // Determine available tabs
-  let availableTabs: string[] = [];
+    let availableTabs: string[] = [];
   if (isAdmin) {
     availableTabs = Object.keys(screens);
+  } else if (isBodega) {
+    availableTabs = ["Pedidos", "Historial", "Inventario"];
   } else if (selectedArea && areaTabs[selectedArea as keyof typeof areaTabs]) {
     availableTabs = areaTabs[selectedArea as keyof typeof areaTabs];
   } else {
@@ -205,7 +218,7 @@ function MainApp() {
             <Coffee size={24} color="#ffffff" style={{ marginRight: 10, flexShrink: 0 }} />
             <View style={{ flexShrink: 1 }}>
               <Text style={styles.headerText} numberOfLines={1} adjustsFontSizeToFit>
-                {isAdmin ? `Sucré Salé — ${currentRoute}` : `Sucré Salé — ${selectedArea}`}
+                {isAdmin || isBodega ? `Sucré Salé — ${currentRoute}` : `Sucré Salé — ${selectedArea}`}
               </Text>
             </View>
           </View>

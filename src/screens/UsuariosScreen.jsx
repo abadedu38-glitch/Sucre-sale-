@@ -120,6 +120,8 @@ export default function UsuariosScreen() {
             ? { backgroundColor: "#e0f2fe", borderColor: "#0284c7" }
             : item.role === "admin"
             ? { backgroundColor: "#e0f2fe", borderColor: "#0284c7" }
+            : item.role === "bodega"
+            ? { backgroundColor: "#fdf4ff", borderColor: "#d946ef" }
             : { backgroundColor: "#f1f5f9", borderColor: "#cbd5e1" }
         ]}>
           <Text style={[
@@ -128,9 +130,11 @@ export default function UsuariosScreen() {
               ? { color: "#0369a1" }
               : item.role === "admin"
               ? { color: "#0369a1" }
+              : item.role === "bodega"
+              ? { color: "#a21caf" }
               : { color: "#475569" }
           ]}>
-            {isSuperAdmin ? "Administrador" : item.role === "admin" ? "Administrador" : "Personal"}
+            {isSuperAdmin ? "Administrador" : item.role === "admin" ? "Administrador" : item.role === "bodega" ? "Bodega" : "Personal"}
           </Text>
         </View>
 
@@ -268,6 +272,22 @@ export default function UsuariosScreen() {
                     ]}
                   >
                     Administrador
+                  </Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  style={[
+                    styles.roleOption,
+                    selectedRole === "bodega" && styles.roleOptionActive,
+                  ]}
+                  onPress={() => setSelectedRole("bodega")}
+                >
+                  <Text
+                    style={[
+                      styles.roleOptionText,
+                      selectedRole === "bodega" && styles.roleOptionTextActive,
+                    ]}
+                  >
+                    Bodega
                   </Text>
                 </TouchableOpacity>
               </View>

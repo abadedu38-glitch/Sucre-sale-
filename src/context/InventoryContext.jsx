@@ -1,7 +1,8 @@
 import React, { createContext, useContext, useState, useEffect } from "react";
 import { Alert, Platform } from "react-native";
 import { convertQuantity, getFallbackPieceWeight, getFallbackPackageSize } from "../utils/unitConverter.js";
-import { supabase } from "../lib/supabase.js";
+import { db } from "../lib/firebase.js";
+import { collection, doc, setDoc, deleteDoc, onSnapshot, writeBatch, getDocs, updateDoc } from "firebase/firestore";
 
 export const InventoryContext = createContext(null);
 
@@ -123,209 +124,75 @@ export function InventoryProvider({ children }) {
     try { localStorage.setItem("sucre_history", JSON.stringify(history)); } catch (e) {}
   }, [history]);
 
-  const fetchInitialData = async () => {
+  const autoMigrate = async (collectionName, localData) => {
     try {
-      const [
-        { data: ingredientsData },
-        { data: recipesData },
-        { data: recipeIngredientsData },
-        { data: purchasesData },
-        { data: purchaseItemsData },
-        { data: productionsData },
-        { data: salesData },
-        { data: saleItemsData },
-        { data: historyData },
-      ] = await Promise.all([
-        supabase.from("ingredients").select("*").eq("status", "active"),
-        supabase.from("recipes").select("*"),
-        supabase.from("recipe_ingredients").select("*"),
-        supabase.from("purchases").select("*").order("date", { ascending: false }),
-        supabase.from("purchase_items").select("*"),
-        supabase.from("productions").select("*"),
-        supabase.from("sales").select("*").order("timestamp", { ascending: false }),
-        supabase.from("sale_items").select("*"),
-        supabase
-          .from("history")
-          .select("*")
-          .order("timestamp", { ascending: false }),
-      ]);
-
-      if (ingredientsData) {
-        setInventory(
-          ingredientsData.map((ing) => ({
-            id: ing.id,
-            name: ing.name,
-            category: ing.category,
-            currentStock: Number(ing.current_stock),
-            unit: ing.unit,
-            minStock: Number(ing.min_stock),
-            unitCost: Number(ing.unit_cost),
-            density: ing.density ? Number(ing.density) : undefined,
-            pieceWeight: ing.piece_weight ? Number(ing.piece_weight) : undefined,
-            purchasePackageSize: ing.purchase_package_size ? Number(ing.purchase_package_size) : undefined,
-            status: ing.status,
-          })),
-        );
-      }
-
-      if (recipesData && recipeIngredientsData) {
-        const recipesWithIngredients = recipesData.map((recipe) => ({
-          id: recipe.id,
-          name: recipe.name,
-          category: recipe.category,
-          yields: Number(recipe.yields),
-          yieldUnit: recipe.yield_unit,
-          ingredients: recipeIngredientsData
-            .filter((ri) => ri.recipe_id === recipe.id)
-            .map((ri) => ({
-              id: ri.id,
-              ingredientId: ri.ingredient_id,
-              amount: Number(ri.amount),
-              unit: ri.unit,
-            })),
-        }));
-        setRecipes(recipesWithIngredients);
-      }
-
-      if (purchasesData) {
-        const fullPurchases = purchasesData.map(p => ({
-          id: p.id,
-          supplier: p.supplier,
-          date: p.date,
-          status: p.status,
-          notes: p.notes || p.incident_note || "",
-          items: (purchaseItemsData || []).filter(pi => pi.purchase_id === p.id).map(pi => {
-            const ing = ingredientsData?.find(i => i.id === pi.ingredient_id);
-            return {
-              id: pi.id,
-              ingredientId: pi.ingredient_id,
-              name: ing ? ing.name : "Insumo Eliminado",
-              orderedQty: Number(pi.ordered_qty),
-              receivedQty: Number(pi.received_qty),
-              cost: Number(pi.cost),
-              unit: pi.unit,
-            };
-          })
-        }));
-        setPurchases(fullPurchases);
-      }
-      if (productionsData) setProduction(productionsData);
-      if (salesData && salesData.length > 0) {
-        setSales((prev) => {
-          const supabaseSales = salesData.map((s) => {
-            const matchedItems = (saleItemsData || [])
-              .filter((si) => si.sale_id === s.id)
-              .map((si) => {
-                const r = recipesData?.find((rec) => rec.id === si.recipe_id);
-                const rName = si.recipe_name || (r ? r.name : "Plato");
-                return {
-                  id: si.id,
-                  recipeId: si.recipe_id,
-                  name: rName,
-                  recipeName: rName,
-                  quantity: Number(si.quantity),
-                };
-              });
-
-            const localExisting = prev.find((p) => p.id === s.id);
-
-            return {
-              id: s.id,
-              timestamp: s.timestamp,
-              user: s.user_name || "Mesero / Cajero",
-              status: s.status || "PROCESADA",
-              items:
-                localExisting && localExisting.items && localExisting.items.length > 0
-                  ? localExisting.items
-                  : matchedItems,
-              dishes:
-                localExisting && localExisting.dishes && localExisting.dishes.length > 0
-                  ? localExisting.dishes
-                  : matchedItems,
-              deductedIngredients:
-                localExisting && localExisting.deductedIngredients
-                  ? localExisting.deductedIngredients
-                  : [],
-            };
-          });
-
-          const supabaseIds = new Set(salesData.map((s) => s.id));
-          const localOnlySales = prev.filter((p) => !supabaseIds.has(p.id));
-
-          return [...localOnlySales, ...supabaseSales];
+      const colRef = collection(db, collectionName);
+      const snap = await getDocs(colRef);
+      if (snap.empty && localData && localData.length > 0) {
+        console.log(`Auto-migrating ${collectionName} to Firestore...`);
+        const batch = writeBatch(db);
+        let count = 0;
+        localData.forEach(item => {
+          if (item && item.id) {
+            batch.set(doc(db, collectionName, String(item.id)), item);
+            count++;
+          }
         });
+        if (count > 0) await batch.commit();
       }
-
-      if (historyData) {
-        setHistory(
-          historyData.map((h) => ({
-            id: h.id,
-            timestamp: h.timestamp,
-            action: h.action,
-            ingredientId: h.ingredient_id,
-            ingredientName: h.ingredient_name,
-            change: Number(h.change),
-            newStock: Number(h.new_stock),
-            unit: h.unit,
-            user: h.user_name,
-            details: h.details,
-          })),
-        );
-      }
-
-      setIsLoaded(true);
-    } catch (err) {
-      console.error("Error fetching initial data from Supabase:", err);
-      setIsLoaded(true);
+    } catch (e) {
+      console.error(`Migration error for ${collectionName}:`, e);
     }
   };
 
   useEffect(() => {
-    fetchInitialData();
+    let unsubs = [];
+    const initFirebase = async () => {
+      await autoMigrate("inventory", inventory);
+      await autoMigrate("recipes", recipes);
+      await autoMigrate("purchases", purchases);
+      await autoMigrate("production", production);
+      await autoMigrate("sales", sales);
+      await autoMigrate("history", history);
 
-    // Suscripciones en tiempo real
-    const channel = supabase
-      .channel("schema-db-changes")
-      .on(
-        "postgres_changes",
-        { event: "*", schema: "public", table: "ingredients" },
-        fetchInitialData,
-      )
-      .on(
-        "postgres_changes",
-        { event: "*", schema: "public", table: "recipes" },
-        fetchInitialData,
-      )
-      .on(
-        "postgres_changes",
-        { event: "*", schema: "public", table: "recipe_ingredients" },
-        fetchInitialData,
-      )
-      .on(
-        "postgres_changes",
-        { event: "*", schema: "public", table: "purchases" },
-        fetchInitialData,
-      )
-      .on(
-        "postgres_changes",
-        { event: "*", schema: "public", table: "productions" },
-        fetchInitialData,
-      )
-      .on(
-        "postgres_changes",
-        { event: "*", schema: "public", table: "sales" },
-        fetchInitialData,
-      )
-      .on(
-        "postgres_changes",
-        { event: "*", schema: "public", table: "history" },
-        fetchInitialData,
-      )
-      .subscribe();
-
-    return () => {
-      supabase.removeChannel(channel);
+      unsubs.push(onSnapshot(collection(db, "inventory"), (snap) => {
+        if (!snap.empty) setInventory(snap.docs.map(d => d.data()));
+      }));
+      unsubs.push(onSnapshot(collection(db, "recipes"), (snap) => {
+        if (!snap.empty) setRecipes(snap.docs.map(d => d.data()));
+      }));
+      unsubs.push(onSnapshot(collection(db, "purchases"), (snap) => {
+        if (!snap.empty) {
+          const data = snap.docs.map(d => d.data());
+          data.sort((a,b) => new Date(b.date) - new Date(a.date));
+          setPurchases(data);
+        }
+      }));
+      unsubs.push(onSnapshot(collection(db, "production"), (snap) => {
+        if (!snap.empty) {
+          const data = snap.docs.map(d => d.data());
+          data.sort((a,b) => new Date(b.date) - new Date(a.date));
+          setProduction(data);
+        }
+      }));
+      unsubs.push(onSnapshot(collection(db, "sales"), (snap) => {
+        if (!snap.empty) {
+          const data = snap.docs.map(d => d.data());
+          data.sort((a,b) => new Date(b.timestamp) - new Date(a.timestamp));
+          setSales(data);
+        }
+      }));
+      unsubs.push(onSnapshot(collection(db, "history"), (snap) => {
+        if (!snap.empty) {
+          const data = snap.docs.map(d => d.data());
+          data.sort((a,b) => new Date(b.timestamp) - new Date(a.timestamp));
+          setHistory(data);
+        }
+      }));
+      setIsLoaded(true);
     };
+    initFirebase();
+    return () => unsubs.forEach(u => u());
   }, []);
 
   const logMovement = (
@@ -356,19 +223,9 @@ export function InventoryProvider({ children }) {
     // Async push to Supabase
     (async () => {
       try {
-        await supabase.from("history").insert({
-          timestamp: newLog.timestamp,
-          action: newLog.action,
-          ingredient_id: ingredientId,
-          ingredient_name: newLog.ingredientName,
-          change: newLog.change,
-          new_stock: newLog.newStock,
-          unit: newLog.unit,
-          user_name: newLog.user,
-          details: newLog.details,
-        });
+        await setDoc(doc(db, "history", newLog.id), newLog);
       } catch (err) {
-        console.error("Error logging movement to Supabase:", err);
+        console.error("Error logging movement to Firestore:", err);
       }
     })();
 
@@ -510,10 +367,7 @@ export function InventoryProvider({ children }) {
     // Async DB update
     (async () => {
       try {
-        await supabase
-          .from("ingredients")
-          .update({ current_stock: newStock })
-          .eq("id", ingredientId);
+        await setDoc(doc(db, "inventory", ingredientId), { currentStock: newStock }, { merge: true });
       } catch (err) {
         console.error("Error updating ingredient stock:", err);
       }
@@ -545,55 +399,9 @@ export function InventoryProvider({ children }) {
 
     (async () => {
       try {
-        const { data: pur, error: purErr } = await supabase
-          .from("purchases")
-          .insert({
-            supplier: newOrder.supplier,
-            date: newOrder.date,
-            status: newOrder.status,
-          })
-          .select()
-          .single();
-
-        if (purErr) {
-          console.error("Error al insertar orden de compra en Supabase:", purErr);
-          return;
-        }
-
-        if (pur) {
-          const insertedItems = [];
-          for (const item of newOrder.items) {
-            const { data: pi, error: itemErr } = await supabase
-              .from("purchase_items")
-              .insert({
-                purchase_id: pur.id,
-                ingredient_id: item.ingredientId,
-                ordered_qty: item.orderedQty,
-                received_qty: item.receivedQty || 0,
-                cost: item.cost || 0,
-                unit: item.unit,
-              })
-              .select()
-              .single();
-
-            if (itemErr) {
-              console.error("Error al insertar item de compra en Supabase:", itemErr);
-            }
-            insertedItems.push({
-              ...item,
-              id: pi ? pi.id : item.id,
-            });
-          }
-
-          // Actualizar estado local con ID real de Supabase inmediatamente
-          setPurchases((prev) =>
-            prev.map((p) =>
-              p.id === tempId ? { ...p, id: pur.id, items: insertedItems } : p
-            )
-          );
-        }
+        await setDoc(doc(db, "purchases", newOrder.id), newOrder);
       } catch (err) {
-        console.error("Error inesperado al agregar orden de compra:", err);
+        console.error("Error adding purchase order to Firestore:", err);
       }
     })();
   };
@@ -604,25 +412,10 @@ export function InventoryProvider({ children }) {
     );
     (async () => {
       try {
-        const updatePayload = { status: newStatus };
-        const { error: purUpdateErr } = await supabase.from("purchases").update(updatePayload).eq("id", id);
-        if (purUpdateErr) {
-          console.error("Error actualizando orden de compra en Supabase:", purUpdateErr);
-        }
-
-        for (const item of updatedItems) {
-          if (item.id && !String(item.id).includes('.')) {
-            const { error: itemUpdateErr } = await supabase
-              .from("purchase_items")
-              .update({ received_qty: item.receivedQty })
-              .eq("id", item.id);
-            if (itemUpdateErr) {
-              console.error("Error actualizando item de compra en Supabase:", itemUpdateErr);
-            }
-          }
-        }
+        const updatedOrder = { id, status: newStatus, items: updatedItems, notes: notes !== undefined ? notes : "" };
+        await setDoc(doc(db, "purchases", id), updatedOrder, { merge: true });
       } catch (e) {
-        console.error("Error actualizando orden de compra:", e);
+        console.error("Error updating purchase order:", e);
       }
     })();
   };
@@ -635,31 +428,7 @@ export function InventoryProvider({ children }) {
     });
 
     try {
-      // Si la orden tiene ID de la BD (es un UUID o string que no empieza por PO- local), eliminamos en Supabase
-      if (id && !String(id).startsWith("PO-")) {
-        // 1. Eliminar ítems asociados en purchase_items
-        const { error: itemsErr } = await supabase
-          .from("purchase_items")
-          .delete()
-          .eq("purchase_id", id);
-
-        if (itemsErr) {
-          console.error("Error real de Supabase al eliminar purchase_items:", itemsErr);
-          throw new Error(`Fallo al eliminar ítems asociados: ${itemsErr.message || JSON.stringify(itemsErr)}`);
-        }
-
-        // 2. Eliminar la orden principal de la tabla purchases
-        const { error: purErr } = await supabase
-          .from("purchases")
-          .delete()
-          .eq("id", id);
-
-        if (purErr) {
-          console.error("Error real de Supabase al eliminar la orden de compra:", purErr);
-          throw new Error(`Fallo al eliminar la orden: ${purErr.message || JSON.stringify(purErr)}`);
-        }
-      }
-
+      await deleteDoc(doc(db, "purchases", id));
       return true;
     } catch (e) {
       console.error("Error en deletePurchaseOrder:", e);
@@ -679,31 +448,10 @@ export function InventoryProvider({ children }) {
     });
 
     try {
-      // Find IDs that exist in DB
-      const dbPurchaseIds = previousPurchases.filter(p => p.id && !String(p.id).startsWith("PO-")).map(p => p.id);
-
-      if (dbPurchaseIds.length > 0) {
-        // Delete items
-        const { error: itemsErr } = await supabase
-          .from("purchase_items")
-          .delete()
-          .in("purchase_id", dbPurchaseIds);
-          
-        if (itemsErr) {
-          throw new Error(`Fallo al vaciar ítems: ${itemsErr.message || JSON.stringify(itemsErr)}`);
-        }
-
-        // Delete orders
-        const { error: purErr } = await supabase
-          .from("purchases")
-          .delete()
-          .in("id", dbPurchaseIds);
-          
-        if (purErr) {
-          throw new Error(`Fallo al vaciar pedidos: ${purErr.message || JSON.stringify(purErr)}`);
-        }
-      }
-
+      const snapshot = await getDocs(collection(db, "purchases"));
+      const batch = writeBatch(db);
+      snapshot.forEach(docSnap => batch.delete(docSnap.ref));
+      await batch.commit();
       return true;
     } catch (e) {
       console.error("Error en deleteAllPurchaseOrders:", e);
@@ -785,28 +533,15 @@ export function InventoryProvider({ children }) {
 
     (async () => {
       try {
-        await supabase
-          .from("ingredients")
-          .update({ current_stock: newStock, unit_cost: newUnitCost })
-          .eq("id", ingredientId);
-
-        const { data: pur } = await supabase
-          .from("purchases")
-          .insert({ supplier, date: timestamp, status: "Completado" })
-          .select()
-          .single();
-        if (pur) {
-          await supabase.from("purchase_items").insert({
-            purchase_id: pur.id,
-            ingredient_id: ingredientId,
-            ordered_qty: amount,
-            received_qty: amount,
-            cost: purchaseCost,
-            unit: unit,
-          });
-        }
+        await setDoc(doc(db, "inventory", ingredientId), { currentStock: newStock, unitCost: newUnitCost }, { merge: true });
+        const tempId = `PO-${Date.now()}`;
+        const purOrder = {
+          id: tempId, supplier, date: timestamp, status: "Completado",
+          items: [{ id: Math.random().toString(), ingredientId, orderedQty: amount, receivedQty: amount, cost, unit }]
+        };
+        await setDoc(doc(db, "purchases", tempId), purOrder);
       } catch (err) {
-        console.error("Error adding purchase to Supabase:", err);
+        console.error("Error saving complete purchase order:", err);
       }
     })();
   };
@@ -973,15 +708,12 @@ export function InventoryProvider({ children }) {
       );
 
       (async () => {
-        try {
-          await supabase
-            .from("ingredients")
-            .update({ current_stock: newStock, unit_cost: newUnitCost })
-            .eq("id", targetProd.id);
-        } catch (err) {
-          console.error("Error updating production product in Supabase:", err);
-        }
-      })();
+      try {
+        await setDoc(doc(db, "production", newProduction.id), newProduction);
+      } catch (err) {
+        console.error("Error saving production to Firestore:", err);
+      }
+    })();
     } else {
       // Crear el plato / producto transformado en Inventario si no existía
       const unitCost = totalUnitsProduced > 0 ? Number((totalCostOfRawMaterials / totalUnitsProduced).toFixed(4)) : 0;
@@ -1012,35 +744,18 @@ export function InventoryProvider({ children }) {
 
       (async () => {
         try {
-          await supabase.from("ingredients").insert({
-            id: newProd.id,
-            name: newProd.name,
-            category: newProd.category,
-            current_stock: newProd.currentStock,
-            unit: newProd.unit,
-            min_stock: 0,
-            unit_cost: newProd.unitCost,
-            status: "active",
-          });
+          await setDoc(doc(db, "inventory", newProd.id), newProd);
         } catch (err) {
-          console.error("Error creating production product in Supabase:", err);
+          console.error("Error creating production product in Firestore:", err);
         }
       })();
     }
 
     (async () => {
       try {
-        await supabase.from("productions").insert({
-          timestamp: new Date().toISOString(),
-          recipe_id: recipeId,
-          recipe_name: recipe.name,
-          batches: numBatches,
-          total_units_produced: recipe.yields * numBatches,
-          yield_unit: recipe.yieldUnit,
-          user_name: user,
-        });
+        await setDoc(doc(db, "production", newProduction.id), newProduction);
       } catch (err) {
-        console.error("Error adding production to Supabase:", err);
+        console.error("Error saving production to Firestore:", err);
       }
     })();
 
@@ -1201,74 +916,9 @@ export function InventoryProvider({ children }) {
 
     (async () => {
       try {
-        let sale = null;
-        let saleErr = null;
-
-        // Attempt 1: Full payload with timestamp, user_name, status
-        const res1 = await supabase
-          .from("sales")
-          .insert({ timestamp: newSaleRecord.timestamp, user_name: user, status: "PROCESADA" })
-          .select()
-          .single();
-
-        sale = res1.data;
-        saleErr = res1.error;
-
-        // Fallback 1: Try without status
-        if (saleErr) {
-          const res2 = await supabase
-            .from("sales")
-            .insert({ timestamp: newSaleRecord.timestamp, user_name: user })
-            .select()
-            .single();
-          sale = res2.data;
-          saleErr = res2.error;
-        }
-
-        // Fallback 2: Try with timestamp only
-        if (saleErr) {
-          const res3 = await supabase
-            .from("sales")
-            .insert({ timestamp: newSaleRecord.timestamp })
-            .select()
-            .single();
-          sale = res3.data;
-          saleErr = res3.error;
-        }
-
-        if (saleErr) {
-          console.error("Error al guardar venta en Supabase:", saleErr);
-        } else if (sale) {
-          const isUuid = (val) =>
-            typeof val === "string" &&
-            /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(val);
-
-          for (const item of formattedSoldItems) {
-            const recipeIdToUse = isUuid(item.recipeId) ? item.recipeId : null;
-            const itemName = item.name || item.recipeName || "Plato";
-
-            const itemRes1 = await supabase.from("sale_items").insert({
-              sale_id: sale.id,
-              recipe_id: recipeIdToUse,
-              recipe_name: itemName,
-              quantity: item.quantity,
-            });
-
-            if (itemRes1.error) {
-              // Fallback without recipe_name
-              const itemRes2 = await supabase.from("sale_items").insert({
-                sale_id: sale.id,
-                recipe_id: recipeIdToUse,
-                quantity: item.quantity,
-              });
-              if (itemRes2.error) {
-                console.error("Error al guardar ítem de venta en Supabase:", itemRes2.error);
-              }
-            }
-          }
-        }
+        await setDoc(doc(db, "sales", newSaleRecord.id), newSaleRecord);
       } catch (err) {
-        console.error("Error al guardar venta en Supabase:", err);
+        console.error("Error al guardar venta en Firestore:", err);
       }
     })();
 
@@ -1378,12 +1028,9 @@ export function InventoryProvider({ children }) {
 
     (async () => {
       try {
-        await supabase
-          .from("sales")
-          .update({ status: "ANULADA" })
-          .eq("id", saleId);
+        await setDoc(doc(db, "sales", id), { status: "ANULADA" }, { merge: true });
       } catch (err) {
-        console.error("Error updating sale status in Supabase:", err);
+        console.error("Error updating sale status:", err);
       }
     })();
 
@@ -1414,23 +1061,12 @@ export function InventoryProvider({ children }) {
     setInventory((prev) => [newIng, ...prev]);
 
     (async () => {
-      try {
-        await supabase.from("ingredients").insert({
-          name: ingredientData.name,
-          category: ingredientData.category || "General",
-          current_stock: ingredientData.currentStock || 0,
-          unit: ingredientData.unit || "kg",
-          min_stock: ingredientData.minStock || 0,
-          unit_cost: ingredientData.unitCost || 0,
-          density: ingredientData.density,
-          piece_weight: resolvedPieceWeight || null,
-          purchase_package_size: resolvedPkgSize || null,
-          status: "active",
-        });
-      } catch (err) {
-        console.error("Error adding ingredient:", err);
-      }
-    })();
+        try {
+          await setDoc(doc(db, "inventory", newProd.id), newProd);
+        } catch (err) {
+          console.error("Error creating production product in Firestore:", err);
+        }
+      })();
   };
 
   const updateIngredient = (id, updates) => {
@@ -1440,20 +1076,9 @@ export function InventoryProvider({ children }) {
 
     (async () => {
       try {
-        const payload = {};
-        if (updates.name) payload.name = updates.name;
-        if (updates.category) payload.category = updates.category;
-        if (updates.unit) payload.unit = updates.unit;
-        if (updates.currentStock !== undefined) payload.current_stock = updates.currentStock;
-        if (updates.minStock !== undefined) payload.min_stock = updates.minStock;
-        if (updates.unitCost !== undefined) payload.unit_cost = updates.unitCost;
-        if (updates.density !== undefined) payload.density = updates.density;
-        if (updates.pieceWeight !== undefined) payload.piece_weight = updates.pieceWeight || null;
-        if (updates.purchasePackageSize !== undefined) payload.purchase_package_size = updates.purchasePackageSize || null;
-
-        await supabase.from("ingredients").update(payload).eq("id", id);
+        await setDoc(doc(db, "inventory", id), payload, { merge: true });
       } catch (err) {
-        console.error("Error updating ingredient:", err);
+        console.error("Error updating ingredient in Firestore:", err);
       }
     })();
   };
@@ -1463,12 +1088,9 @@ export function InventoryProvider({ children }) {
 
     (async () => {
       try {
-        await supabase
-          .from("ingredients")
-          .update({ status: "deleted" })
-          .eq("id", id);
+        await deleteDoc(doc(db, "inventory", id));
       } catch (err) {
-        console.error("Error deleting ingredient:", err);
+        console.error("Error deleting ingredient from Firestore:", err);
       }
     })();
   };
@@ -1486,29 +1108,9 @@ export function InventoryProvider({ children }) {
 
     (async () => {
       try {
-        const { data: rec } = await supabase
-          .from("recipes")
-          .insert({
-            name: recipeData.name,
-            category: recipeData.category || "General",
-            yields: recipeData.yields || 1,
-            yield_unit: recipeData.yieldUnit || "u",
-          })
-          .select()
-          .single();
-
-        if (rec && recipeData.ingredients) {
-          for (const ing of recipeData.ingredients) {
-            await supabase.from("recipe_ingredients").insert({
-              recipe_id: rec.id,
-              ingredient_id: ing.ingredientId,
-              amount: ing.amount,
-              unit: ing.unit,
-            });
-          }
-        }
+        await setDoc(doc(db, "recipes", newRec.id), newRec);
       } catch (err) {
-        console.error("Error adding recipe:", err);
+        console.error("Error adding recipe to Firestore:", err);
       }
     })();
   };
@@ -1531,29 +1133,9 @@ export function InventoryProvider({ children }) {
 
     (async () => {
       try {
-        const payload = {};
-        if (recipeData.name !== undefined) payload.name = recipeData.name;
-        if (recipeData.category !== undefined) payload.category = recipeData.category;
-        if (recipeData.yields !== undefined) payload.yields = recipeData.yields;
-        if (recipeData.yieldUnit !== undefined) payload.yield_unit = recipeData.yieldUnit;
-
-        if (Object.keys(payload).length > 0) {
-          await supabase.from("recipes").update(payload).eq("id", id);
-        }
-
-        if (recipeData.ingredients) {
-          await supabase.from("recipe_ingredients").delete().eq("recipe_id", id);
-          for (const ing of recipeData.ingredients) {
-            await supabase.from("recipe_ingredients").insert({
-              recipe_id: id,
-              ingredient_id: ing.ingredientId,
-              amount: ing.amount,
-              unit: ing.unit,
-            });
-          }
-        }
+        await setDoc(doc(db, "recipes", id), payload, { merge: true });
       } catch (err) {
-        console.error("Error updating recipe:", err);
+        console.error("Error updating recipe in Firestore:", err);
       }
     })();
   };
@@ -1563,9 +1145,9 @@ export function InventoryProvider({ children }) {
 
     (async () => {
       try {
-        await supabase.from("recipes").delete().eq("id", id);
+        await deleteDoc(doc(db, "recipes", id));
       } catch (err) {
-        console.error("Error deleting recipe:", err);
+        console.error("Error deleting recipe from Firestore:", err);
       }
     })();
   };
@@ -1575,7 +1157,7 @@ export function InventoryProvider({ children }) {
 
     (async () => {
       try {
-        await supabase.from("history").delete().eq("id", id);
+        await deleteDoc(doc(db, "history", id));
       } catch (err) {
         console.error("Error deleting history log:", err);
       }
@@ -1589,8 +1171,10 @@ export function InventoryProvider({ children }) {
       localStorage.removeItem("sucre_sale_sales_history");
     } catch (e) {}
     try {
-      await supabase.from("sale_items").delete().neq("id", "00000000-0000-0000-0000-000000000000");
-      await supabase.from("sales").delete().neq("id", "00000000-0000-0000-0000-000000000000");
+      const snapshot = await getDocs(collection(db, "sales"));
+      const batch = writeBatch(db);
+      snapshot.forEach(docSnap => batch.delete(docSnap.ref));
+      await batch.commit();
     } catch (err) {
       console.error("Error clearing sales history in Supabase:", err);
     }

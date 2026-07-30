@@ -343,12 +343,14 @@ export default function PurchasesScreen() {
               <Text style={styles.badgeText}>{item.status.toUpperCase()}</Text>
             </View>
           </View>
+{role !== 'bodega' && (
           <TouchableOpacity
             style={styles.deleteBtnIcon}
             onPress={() => handleDeleteOrder(item.id)}
           >
             <Text style={styles.deleteBtnIconText}>Eliminar</Text>
           </TouchableOpacity>
+          )}
         </View>
         <Text style={styles.supplierText}>Proveedor: {item.supplier}</Text>
 
@@ -374,7 +376,7 @@ export default function PurchasesScreen() {
         </View>
       ) : null}
 
-      {(item.status === "Pendiente" || item.status === "Parcial" || item.status === "Recibido con Incidencia") && (
+      {role !== 'bodega' && (item.status === "Pendiente" || item.status === "Parcial" || item.status === "Recibido con Incidencia") && (
         <TouchableOpacity
           style={styles.receiveBtn}
           onPress={() => openReceiveModal(item)}
@@ -390,12 +392,14 @@ export default function PurchasesScreen() {
     <View style={styles.container}>
       <View style={styles.header}>
         <Text style={styles.headerTitle}>Pedidos de Compra</Text>
+{role !== 'bodega' && (
         <TouchableOpacity
           style={styles.deleteAllBtn}
           onPress={() => setDeleteAllModalVisible(true)}
         >
           <Text style={styles.deleteAllBtnText}>Vaciar Todo</Text>
         </TouchableOpacity>
+        )}
       </View>
 
       <FlatList
@@ -411,12 +415,14 @@ export default function PurchasesScreen() {
         renderItem={renderOrder}
       />
 
+{role !== 'bodega' && (
       <TouchableOpacity
         style={styles.fab}
         onPress={() => setModalVisible(true)}
       >
         <Text style={styles.fabIcon}>+</Text>
       </TouchableOpacity>
+      )}
 
       {/* MODAL: NUEVA ORDEN DE COMPRA */}
       <Modal visible={modalVisible} animationType="slide" transparent={true}>
