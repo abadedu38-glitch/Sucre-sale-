@@ -395,6 +395,7 @@ const styles = StyleSheet.create({
     borderBottomColor: "#e2e8f0",
     flexDirection: "row",
     alignItems: "center",
+    minWidth: "30%",
     justifyContent: "space-between",
     flexWrap: "wrap",
     gap: 12,
@@ -413,6 +414,7 @@ const styles = StyleSheet.create({
     backgroundColor: "#0038A8",
     flexDirection: "row",
     alignItems: "center",
+    minWidth: "30%",
     paddingHorizontal: 16,
     paddingVertical: 10,
     borderRadius: 10,
@@ -432,6 +434,7 @@ const styles = StyleSheet.create({
     padding: 16,
     flexDirection: "row",
     alignItems: "center",
+    minWidth: "30%",
     borderWidth: 1,
     borderColor: "#e2e8f0",
     shadowColor: "#000",
@@ -445,6 +448,7 @@ const styles = StyleSheet.create({
     borderRadius: 22,
     backgroundColor: "#0038A8",
     alignItems: "center",
+    minWidth: "30%",
     justifyContent: "center",
     marginRight: 14,
   },
@@ -493,6 +497,7 @@ const styles = StyleSheet.create({
     backgroundColor: "rgba(15, 23, 42, 0.6)",
     justifyContent: "center",
     alignItems: "center",
+    minWidth: "30%",
     padding: 20,
   },
   modalContent: {
@@ -527,6 +532,7 @@ const styles = StyleSheet.create({
   inputBox: {
     flexDirection: "row",
     alignItems: "center",
+    minWidth: "30%",
     backgroundColor: "#f8fafc",
     borderWidth: 1,
     borderColor: "#cbd5e1",
@@ -546,6 +552,7 @@ const styles = StyleSheet.create({
   rolePickerRow: {
     flexDirection: "row",
     gap: 10,
+    flexWrap: "wrap",
   },
   roleOption: {
     flex: 1,
@@ -554,6 +561,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: "#cbd5e1",
     alignItems: "center",
+    minWidth: "30%",
     backgroundColor: "#f8fafc",
   },
   roleOptionActive: {
@@ -576,6 +584,7 @@ const styles = StyleSheet.create({
   areaCheckbox: {
     flexDirection: "row",
     alignItems: "center",
+    minWidth: "30%",
     paddingHorizontal: 12,
     paddingVertical: 8,
     borderRadius: 8,
