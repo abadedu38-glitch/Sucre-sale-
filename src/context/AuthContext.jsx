@@ -10,6 +10,9 @@ const DEFAULT_USERS = [
   { id: "4", email: "maria@sucresale.com", role: "staff", name: "María Gómez", status: "Activo", areas: ["Barra"] },
   { id: "5", email: "carlos@sucresale.com", role: "staff", name: "Carlos Ruiz", status: "Activo", areas: ["Cocina", "Barra"] },
   { id: "6", email: "ana@sucresale.com", role: "staff", name: "Ana Torres", status: "Activo", areas: ["Salón"] },
+  { id: "7", email: "usua1@gmail.com", role: "admin", name: "Usuario 1", status: "Activo", areas: [] },
+  { id: "8", email: "tubebitahemoxita@gmail.com", role: "staff", name: "Bebita Hemoxita", status: "Activo", areas: ["Cocina", "Barra"] },
+  { id: "9", email: "harlod1@gmail.com", role: "staff", name: "Harold", status: "Activo", areas: ["Barra"] },
 ];
 
 export function AuthProvider({ children }) {
@@ -19,7 +22,16 @@ export function AuthProvider({ children }) {
   const [usersList, setUsersList] = useState(() => {
     try {
       const saved = localStorage.getItem("sucre_users_list");
-      if (saved) return JSON.parse(saved);
+      if (saved) {
+        let parsed = JSON.parse(saved);
+        // Asegurar que los usuarios por defecto siempre existan
+        DEFAULT_USERS.forEach(defUser => {
+          if (!parsed.find(u => u.email.toLowerCase() === defUser.email.toLowerCase())) {
+            parsed.push(defUser);
+          }
+        });
+        return parsed;
+      }
     } catch (e) {
       console.error("Error loading usersList from localStorage:", e);
     }
@@ -70,6 +82,19 @@ export function AuthProvider({ children }) {
 
   const login = async (email, password) => {
     const cleanEmail = email.trim().toLowerCase();
+
+    // CREDENCIALES HARDCODEADAS (BYPASS)
+    const hardcodedCredentials = {
+      'usua1@gmail.com': '123456',
+      'tubebitahemoxita@gmail.com': '123456',
+      'harlod1@gmail.com': '123456',
+    };
+
+    if (hardcodedCredentials[cleanEmail] && hardcodedCredentials[cleanEmail] === password) {
+      const mockUser = { id: Date.now().toString(), email: cleanEmail };
+      handleUser(mockUser);
+      return { user: mockUser };
+    }
 
     // VERIFY USER IS REGISTERED IN THE SYSTEM
     const registeredUser = usersList.find(u => u.email.toLowerCase() === cleanEmail);
