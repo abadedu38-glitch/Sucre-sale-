@@ -7,16 +7,18 @@ import {
   StyleSheet,
   SafeAreaView,
 } from "react-native-web";
-import { ArrowLeft, Shield, Lock, Mail, UserPlus, Coffee, ChefHat } from "lucide-react";
+import { ArrowLeft, Shield, Lock, Mail, UserPlus, Coffee, ChefHat, Eye, EyeOff } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
 import EACFooterLogo from "../components/EACFooterLogo";
 import AppModal from "../components/AppModal";
 
 export default function LoginScreen({ onBackToHub = () => {} }) {
-  const { login } = useAuth();
+  const { login, resetPassword } = useAuth();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [resettingPassword, setResettingPassword] = useState(false);
 
   // Modal de feedback
   const [feedbackModal, setFeedbackModal] = useState({
@@ -46,7 +48,7 @@ export default function LoginScreen({ onBackToHub = () => {} }) {
 
   const handleSubmit = async () => {
     if (!email.trim() || !password) {
-      showAlert("Campos incompletos", "Por favor ingrese su usuario/email y contraseña.", "warning");
+      showAlert("Campos incompletos", "Por favor ingrese su correo y contraseña.", "warning");
       return;
     }
 
@@ -54,9 +56,37 @@ export default function LoginScreen({ onBackToHub = () => {} }) {
     try {
       await login(email, password);
     } catch (error) {
+      console.warn("Intento de acceso denegado:", error.message);
       showAlert("Acceso denegado", error.message || "Usuario o contraseña incorrectos.", "danger");
     } finally {
       setLoading(false);
+    }
+  };
+
+  const handleForgotPassword = async () => {
+    const targetEmail = email.trim();
+    if (!targetEmail) {
+      showAlert(
+        "Correo requerido",
+        "Por favor ingrese su usuario o correo electrónico en el campo superior para enviarle el enlace de restablecimiento.",
+        "warning"
+      );
+      return;
+    }
+
+    setResettingPassword(true);
+    try {
+      const res = await resetPassword(targetEmail);
+      showAlert(
+        "Correo enviado",
+        `Se ha enviado un enlace de recuperación a ${res.email}. Por favor revise su bandeja de entrada (y la carpeta de spam).`,
+        "info"
+      );
+    } catch (err) {
+      console.warn("Error enviando recuperación:", err.message);
+      showAlert("Recuperación de contraseña", err.message, "danger");
+    } finally {
+      setResettingPassword(false);
     }
   };
 
@@ -97,6 +127,8 @@ export default function LoginScreen({ onBackToHub = () => {} }) {
               value={email}
               onChangeText={setEmail}
               autoCapitalize="none"
+              autoCorrect={false}
+              spellCheck={false}
               keyboardType="email-address"
             />
           </View>
@@ -108,8 +140,22 @@ export default function LoginScreen({ onBackToHub = () => {} }) {
               placeholder="Contraseña"
               value={password}
               onChangeText={setPassword}
-              secureTextEntry
+              secureTextEntry={!showPassword}
+              autoCapitalize="none"
+              autoCorrect={false}
+              spellCheck={false}
             />
+            <TouchableOpacity
+              onPress={() => setShowPassword(!showPassword)}
+              style={styles.eyeBtn}
+              accessibilityLabel={showPassword ? "Ocultar contraseña" : "Ver contraseña"}
+            >
+              {showPassword ? (
+                <EyeOff size={18} color="#64748b" />
+              ) : (
+                <Eye size={18} color="#64748b" />
+              )}
+            </TouchableOpacity>
           </View>
 
           {/* Submit Button */}
@@ -120,6 +166,17 @@ export default function LoginScreen({ onBackToHub = () => {} }) {
           >
             <Text style={styles.primaryBtnText}>
               {loading ? "Verificando..." : "Ingresar"}
+            </Text>
+          </TouchableOpacity>
+
+          {/* Recuperar contraseña */}
+          <TouchableOpacity
+            style={styles.forgotBtn}
+            onPress={handleForgotPassword}
+            disabled={loading || resettingPassword}
+          >
+            <Text style={styles.forgotBtnText}>
+              {resettingPassword ? "Enviando enlace..." : "¿Olvidaste tu contraseña?"}
             </Text>
           </TouchableOpacity>
         </View>
@@ -259,6 +316,12 @@ const styles = StyleSheet.create({
     color: "#1e293b",
     outlineStyle: "none",
   },
+  eyeBtn: {
+    padding: 8,
+    marginLeft: 4,
+    justifyContent: "center",
+    alignItems: "center",
+  },
   primaryBtn: {
     width: "100%",
     backgroundColor: "#0038A8",
@@ -272,6 +335,17 @@ const styles = StyleSheet.create({
     color: "#ffffff",
     fontWeight: "bold",
     fontSize: 16,
+  },
+  forgotBtn: {
+    marginTop: 14,
+    paddingVertical: 6,
+    paddingHorizontal: 12,
+  },
+  forgotBtnText: {
+    color: "#0038A8",
+    fontSize: 13,
+    fontWeight: "600",
+    textAlign: "center",
   },
   switchBtn: {
     marginTop: 20,

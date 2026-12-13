@@ -6,16 +6,37 @@ import { VitePWA } from 'vite-plugin-pwa';
 
 export default defineConfig(() => {
   return {
+    build: {
+      rollupOptions: {
+        output: {
+          entryFileNames: `[name]-[hash].js`,
+          chunkFileNames: `[name]-[hash].js`,
+          assetFileNames: `[name]-[hash][extname]`
+        }
+      }
+    },
+    server: {
+      headers: {
+        'Cache-Control': 'no-cache, no-store, must-revalidate',
+        'Pragma': 'no-cache',
+        'Expires': '0'
+      }
+    },
     plugins: [
       react(), 
       tailwindcss(),
       VitePWA({
         registerType: 'autoUpdate',
-        includeAssets: ['favicon.ico', 'apple-touch-icon.png', 'mask-icon.svg'],
+        includeAssets: ['icon.svg', 'apple-touch-icon.png', 'icon-192.png', 'icon-512.png', 'icon-maskable-512.png'],
+        workbox: {
+          maximumFileSizeToCacheInBytes: 5000000,
+          importScripts: ['/firebase-messaging-sw.js']
+        },
         devOptions: {
           enabled: true
         },
         manifest: {
+          id: "/",
           name: "Sucré Salé - Inventario",
           short_name: "Sucré Salé",
           description: "Sistema de gestión de inventario Sucré Salé",
@@ -26,16 +47,22 @@ export default defineConfig(() => {
           theme_color: "#0038A8",
           icons: [
             {
-              src: "https://api.iconify.design/lucide:coffee.svg?color=%230038a8",
+              src: "/icon-192.png",
               sizes: "192x192",
-              type: "image/svg+xml",
+              type: "image/png",
               purpose: "any"
             },
             {
-              src: "https://api.iconify.design/lucide:coffee.svg?color=%230038a8",
+              src: "/icon-512.png",
               sizes: "512x512",
-              type: "image/svg+xml",
-              purpose: "any maskable"
+              type: "image/png",
+              purpose: "any"
+            },
+            {
+              src: "/icon-maskable-512.png",
+              sizes: "512x512",
+              type: "image/png",
+              purpose: "maskable"
             }
           ]
         }

@@ -42,19 +42,47 @@ export const UNITS = {
   cucharadita: { name: 'Cucharadita (tsp)', category: CATEGORIES.VOLUMEN, factor: 5, symbol: 'cdita' },
   tapa: { name: 'Tapa (2ml)', category: CATEGORIES.VOLUMEN, factor: 2, symbol: 'tapa' },
 
-  // === CONTEO (Base: u) ===
+  // === VALOR MONETARIO (Compras) ===
+  usd: { name: 'Dólares ($)', category: CATEGORIES.CONTEO, factor: 1, symbol: '$' },
+  ctvs: { name: 'Centavos (¢)', category: CATEGORIES.CONTEO, factor: 1, symbol: '¢' },
+
+  // === CONTEO & OTROS (Base: u) ===
   u: { name: 'Unidad', category: CATEGORIES.CONTEO, factor: 1, symbol: 'u' },
   doc: { name: 'Docena', category: CATEGORIES.CONTEO, factor: 12, symbol: 'doc' },
   pack: { name: 'Pack (6u)', category: CATEGORIES.CONTEO, factor: 6, symbol: 'pack' },
-  caja: { name: 'Caja (24u)', category: CATEGORIES.CONTEO, factor: 24, symbol: 'caja' },
+  caja: { name: 'Caja', category: CATEGORIES.CONTEO, factor: 1, symbol: 'caja' },
   bot: { name: 'Botella', category: CATEGORIES.CONTEO, factor: 1, symbol: 'bot' },
   lata: { name: 'Lata', category: CATEGORIES.CONTEO, factor: 1, symbol: 'lata' },
   funda: { name: 'Funda / Bolsa', category: CATEGORIES.CONTEO, factor: 1, symbol: 'funda' },
-  bandeja: { name: 'Bandeja (12u)', category: CATEGORIES.CONTEO, factor: 12, symbol: 'bandeja' },
+  bandeja: { name: 'Bandeja', category: CATEGORIES.CONTEO, factor: 1, symbol: 'bandeja' },
   saco: { name: 'Saco', category: CATEGORIES.CONTEO, factor: 1, symbol: 'saco' },
   cubeta: { name: 'Cubeta de Huevos (30u)', category: CATEGORIES.CONTEO, factor: 30, symbol: 'cubeta' },
   bidon: { name: 'Bidón', category: CATEGORIES.CONTEO, factor: 1, symbol: 'bidon' },
   porcion: { name: 'Porción', category: CATEGORIES.CONTEO, factor: 1, symbol: 'porción' },
+  
+  // Nuevas unidades de medida para compras
+  atado: { name: 'Atado / Manojo', category: CATEGORIES.CONTEO, factor: 1, symbol: 'atado' },
+  rama: { name: 'Rama', category: CATEGORIES.CONTEO, factor: 1, symbol: 'rama' },
+  cabeza: { name: 'Cabeza', category: CATEGORIES.CONTEO, factor: 1, symbol: 'cabeza' },
+  diente: { name: 'Diente', category: CATEGORIES.CONTEO, factor: 1, symbol: 'diente' },
+  tallo: { name: 'Tallo', category: CATEGORIES.CONTEO, factor: 1, symbol: 'tallo' },
+  hoja: { name: 'Hoja', category: CATEGORIES.CONTEO, factor: 1, symbol: 'hoja' },
+  frasco: { name: 'Frasco', category: CATEGORIES.CONTEO, factor: 1, symbol: 'frasco' },
+  tarro: { name: 'Tarro', category: CATEGORIES.CONTEO, factor: 1, symbol: 'tarro' },
+  barril: { name: 'Barril', category: CATEGORIES.CONTEO, factor: 1, symbol: 'barril' },
+  gaveta: { name: 'Gaveta', category: CATEGORIES.CONTEO, factor: 1, symbol: 'gaveta' },
+  canasta: { name: 'Canasta', category: CATEGORIES.CONTEO, factor: 1, symbol: 'canasta' },
+  racimo: { name: 'Racimo', category: CATEGORIES.CONTEO, factor: 1, symbol: 'racimo' },
+  malla: { name: 'Malla', category: CATEGORIES.CONTEO, factor: 1, symbol: 'malla' },
+  rollo: { name: 'Rollo', category: CATEGORIES.CONTEO, factor: 1, symbol: 'rollo' },
+  caneca: { name: 'Caneca', category: CATEGORIES.CONTEO, factor: 1, symbol: 'caneca' },
+  tarrina: { name: 'Tarrina', category: CATEGORIES.CONTEO, factor: 1, symbol: 'tarrina' },
+  bloque: { name: 'Bloque', category: CATEGORIES.CONTEO, factor: 1, symbol: 'bloque' },
+  barra: { name: 'Barra', category: CATEGORIES.CONTEO, factor: 1, symbol: 'barra' },
+  lonja: { name: 'Lonja', category: CATEGORIES.CONTEO, factor: 1, symbol: 'lonja' },
+  rebanada: { name: 'Rebanada', category: CATEGORIES.CONTEO, factor: 1, symbol: 'rebanada' },
+  filete: { name: 'Filete', category: CATEGORIES.CONTEO, factor: 1, symbol: 'filete' },
+  paquete: { name: 'Paquete', category: CATEGORIES.CONTEO, factor: 1, symbol: 'paquete' },
 };
 
 /**
@@ -121,14 +149,42 @@ export function resolveUnitKey(unitKey) {
   if (s === 'kg' || s === 'kgs' || s === 'kilo' || s === 'kilos') return 'kg';
   if (s === 'ml' || s === 'mls' || s === 'cc') return 'ml';
   if (s === 'l' || s === 'lt' || s === 'lts' || s === 'litro' || s === 'litros') return 'L';
-  if (s === 'u' || s === 'und' || s === 'unds' || s === 'unid' || s === 'unidad' || s === 'unidades' || s === 'pza' || s === 'pzas' || s === 'pieza' || s === 'piezas' || s === 'rodaja' || s === 'rodajas' || s === 'slice' || s === 'slices') return 'u';
+  
+  if (s === '$' || s === 'usd' || s === 'dolar' || s === 'dólar' || s === 'dolares' || s === 'dólares') return 'usd';
+  if (s === '¢' || s === 'ctv' || s === 'ctvs' || s === 'centavo' || s === 'centavos') return 'ctvs';
+  
+  if (s === 'u' || s === 'und' || s === 'unds' || s === 'unid' || s === 'unidad' || s === 'unidades' || s === 'pza' || s === 'pzas' || s === 'pieza' || s === 'piezas') return 'u';
   if (s === 'cda' || s === 'cucharada' || s === 'tbsp') return 'cucharada';
   if (s === 'cdita' || s === 'cucharadita' || s === 'tsp') return 'cucharadita';
   if (s === 'cubeta' || s === 'cubetas') return 'cubeta';
-  if (s === 'pack' || s === 'paquete') return 'pack';
-  if (s === 'caja' || s === 'cajas') return 'caja';
+  if (s === 'pack' || s === 'paquete' || s === 'paquetes' || s === 'pkt') return 'paquete';
+  if (s === 'caja' || s === 'cajas' || s === 'box') return 'caja';
   if (s === 'pizca' || s === 'pzc') return 'pizca';
   if (s === 'tapa' || s === 'tapas') return 'tapa';
+  
+  if (s === 'atado' || s === 'atados' || s === 'manojo' || s === 'manojos') return 'atado';
+  if (s === 'rama' || s === 'ramas') return 'rama';
+  if (s === 'cabeza' || s === 'cabezas') return 'cabeza';
+  if (s === 'diente' || s === 'dientes') return 'diente';
+  if (s === 'tallo' || s === 'tallos') return 'tallo';
+  if (s === 'hoja' || s === 'hojas') return 'hoja';
+  if (s === 'frasco' || s === 'frascos') return 'frasco';
+  if (s === 'tarro' || s === 'tarros') return 'tarro';
+  if (s === 'barril' || s === 'barriles') return 'barril';
+  if (s === 'gaveta' || s === 'gavetas') return 'gaveta';
+  if (s === 'canasta' || s === 'canastas') return 'canasta';
+  if (s === 'racimo' || s === 'racimos') return 'racimo';
+  if (s === 'malla' || s === 'mallas') return 'malla';
+  if (s === 'rollo' || s === 'rollos') return 'rollo';
+  if (s === 'caneca' || s === 'canecas') return 'caneca';
+  if (s === 'tarrina' || s === 'tarrinas') return 'tarrina';
+  if (s === 'bloque' || s === 'bloques') return 'bloque';
+  if (s === 'barra' || s === 'barras') return 'barra';
+  if (s === 'lonja' || s === 'lonjas' || s === 'rodaja' || s === 'rodajas' || s === 'slice' || s === 'slices') return 'lonja';
+  if (s === 'rebanada' || s === 'rebanadas') return 'rebanada';
+  if (s === 'filete' || s === 'filetes') return 'filete';
+  
+  if (s === 'funda' || s === 'fundas' || s === 'bolsa' || s === 'bolsas') return 'funda';
 
   return 'u';
 }

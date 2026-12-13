@@ -1,17 +1,32 @@
 import { initializeApp } from "firebase/app";
-import { getFirestore } from "firebase/firestore";
+import { initializeFirestore, persistentLocalCache, persistentMultipleTabManager } from "firebase/firestore";
 import { getAuth } from "firebase/auth";
+import { getMessaging, isSupported } from "firebase/messaging";
 
-const firebaseConfig = {
-  projectId: "boreal-future-6x4wp",
-  appId: "1:898314719303:web:c9c8fd0b5e0d5a2039a162",
-  apiKey: "AIzaSyDplbi2oDQted4tK7upvUMPqi20R50X078",
-  authDomain: "boreal-future-6x4wp.firebaseapp.com",
-  storageBucket: "boreal-future-6x4wp.firebasestorage.app",
-  messagingSenderId: "898314719303",
-  measurementId: ""
+export const firebaseConfig = {
+  apiKey: "AIzaSyAHeQs07eC5ciuBjaQggdsrG5GMsXr2bNw",
+  authDomain: "sucre-sale-2ae0f.firebaseapp.com",
+  projectId: "sucre-sale-2ae0f",
+  storageBucket: "sucre-sale-2ae0f.firebasestorage.app",
+  messagingSenderId: "140184597797",
+  appId: "1:140184597797:web:5dacd50f2b958cb0bd16cc",
+  measurementId: "G-51MPD6F530"
 };
 
 const app = initializeApp(firebaseConfig);
-export const db = getFirestore(app);
+
+export const db = initializeFirestore(app, {
+  localCache: persistentLocalCache({tabManager: persistentMultipleTabManager()})
+});
 export const auth = getAuth(app);
+
+export const getMessagingInstance = async () => {
+  try {
+    if (await isSupported()) {
+      return getMessaging(app);
+    }
+  } catch (e) {
+    console.warn("FCM no está soportado en este entorno:", e);
+  }
+  return null;
+};

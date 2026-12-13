@@ -12,9 +12,21 @@ import {
   ScrollView,
 } from "react-native";
 import { useInventory } from "../context/InventoryContext";
+import { useAuth } from "../context/AuthContext";
 import AppModal from "../components/AppModal";
+import {
+  canUserChooseOrderArea,
+  getInitialSelectableArea,
+  normalizeOperationalArea,
+  resolveExplicitUserArea,
+} from "../utils/roleUtils";
 
-export default function SalesScreen() {
+export default function SalesScreen({ selectedArea = null } = {}) {
+  const { role, user, usersList } = useAuth();
+  const currentUserData = React.useMemo(() => {
+    const emailLower = (user?.email || "").toLowerCase().trim();
+    return (usersList || []).find((u) => (u?.email || "").toLowerCase().trim() === emailLower) || null;
+  }, [usersList, user?.email]);
   const {
     recipes,
     sales,
@@ -55,8 +67,31 @@ export default function SalesScreen() {
     onAction: null,
   });
 
+  const [areaPrompt, setAreaPrompt] = useState({
+    visible: false,
+    missingIngredients: [],
+    selectedOrderArea: "",
+    error: "",
+  });
+  const [isSubmittingPurchase, setIsSubmittingPurchase] = useState(false);
+  const purchaseLockRef = React.useRef(false);
+  const purchaseAttemptIdRef = React.useRef(null);
+
   const closeModal = () =>
     setFeedbackModal((prev) => ({ ...prev, visible: false }));
+
+  if ((role || "").toLowerCase() === "bodega") {
+    return (
+      <View style={{ flex: 1, justifyContent: "center", alignItems: "center", padding: 20, backgroundColor: "#f8fafc" }}>
+        <Text style={{ fontSize: 18, fontWeight: "bold", color: "#dc2626", marginBottom: 8, textAlign: "center" }}>
+          Acceso Denegado
+        </Text>
+        <Text style={{ fontSize: 14, color: "#475569", textAlign: "center" }}>
+          El usuario de Bodega no tiene acceso al módulo de Ventas.
+        </Text>
+      </View>
+    );
+  }
 
   const handleAddSaleItem = () => {
     if (
@@ -156,28 +191,88 @@ export default function SalesScreen() {
     }
   };
 
+  const submitMissingToPurchases = async (missingIngredients, targetArea) => {
+    if (purchaseLockRef.current || isSubmittingPurchase) return;
+    const normalizedArea = normalizeOperationalArea(targetArea);
+    if (!normalizedArea) {
+      setAreaPrompt((prev) => ({
+        ...prev,
+        error: "Seleccione explícitamente Cocina o Barra antes de enviar a Compras.",
+      }));
+      return;
+    }
+    if (!Array.isArray(missingIngredients) || missingIngredients.length === 0) return;
+
+    if (!purchaseAttemptIdRef.current) {
+      purchaseAttemptIdRef.current = `sales_missing_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+    }
+
+    purchaseLockRef.current = true;
+    setIsSubmittingPurchase(true);
+    setAreaPrompt((prev) => ({ ...prev, error: "" }));
+
+    try {
+      const items = missingIngredients.map((ing) => ({
+        ingredientId: ing.ingredientId,
+        name: ing.ingredientName || ing.name,
+        orderedQty: Number(Math.max(0.01, (ing.missingAmount || 1) * 1.5).toFixed(2)),
+        unit: ing.currentStockUnit || ing.unit || "u",
+        cost: 0,
+        area: normalizedArea,
+      }));
+
+      await addPurchaseOrder({
+        supplier: "Faltantes de Venta",
+        area: normalizedArea,
+        submissionId: purchaseAttemptIdRef.current,
+        createdBy: user?.email || "unknown",
+        createdByRole: role || "unknown",
+        createdByName: currentUserData?.name || user?.displayName || user?.email || "Usuario",
+        items,
+      });
+
+      purchaseAttemptIdRef.current = null;
+      setAreaPrompt({ visible: false, missingIngredients: [], selectedOrderArea: "", error: "" });
+      setFeedbackModal({
+        visible: true,
+        title: "Enviado a Compras",
+        message: `Los insumos faltantes (${normalizedArea.toUpperCase()}) han sido añadidos a los Pedidos Pendientes.`,
+        type: "success",
+        confirmText: "Aceptar",
+        onConfirm: closeModal,
+      });
+    } catch (err) {
+      const msg =
+        err?.message ||
+        "No se pudo confirmar el pedido en Firestore. Los insumos faltantes se conservan para reintentar.";
+      setAreaPrompt({
+        visible: true,
+        missingIngredients,
+        selectedOrderArea: normalizedArea,
+        error: msg,
+      });
+    } finally {
+      purchaseLockRef.current = false;
+      setIsSubmittingPurchase(false);
+    }
+  };
+
   const handleAddToPurchases = (missingIngredients) => {
-    const items = missingIngredients.map((ing) => ({
-      ingredientId: ing.ingredientId,
-      name: ing.ingredientName || ing.name,
-      orderedQty: Number((ing.missingAmount * 1.5).toFixed(2)),
-      unit: ing.currentStockUnit || ing.unit,
-      cost: 0,
-    }));
+    if (!Array.isArray(missingIngredients) || missingIngredients.length === 0) return;
+    purchaseAttemptIdRef.current = `sales_missing_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+    const explicitArea = resolveExplicitUserArea({ selectedArea, role, userData: currentUserData });
+    const canChoose = canUserChooseOrderArea({ role, userData: currentUserData });
 
-    addPurchaseOrder({
-      supplier: "Faltantes de Venta",
-      items,
-    });
+    if (explicitArea && !canChoose) {
+      submitMissingToPurchases(missingIngredients, explicitArea);
+      return;
+    }
 
-    setFeedbackModal({
+    setAreaPrompt({
       visible: true,
-      title: "Enviado a Compras",
-      message:
-        "Los insumos faltantes han sido añadidos a los Pedidos Pendientes.",
-      type: "success",
-      confirmText: "Aceptar",
-      onConfirm: closeModal,
+      missingIngredients,
+      selectedOrderArea: getInitialSelectableArea({ selectedArea, role, userData: currentUserData }),
+      error: "",
     });
   };
 
@@ -575,6 +670,81 @@ export default function SalesScreen() {
             </View>
           </View>
         </KeyboardAvoidingView>
+      </Modal>
+
+      {/* MODAL: SELECCIÓN DE ÁREA PARA FALTANTES */}
+      <Modal visible={areaPrompt.visible} animationType="slide" transparent={true}>
+        <View style={styles.modalOverlay}>
+          <View style={styles.modalContent}>
+            <Text style={styles.modalTitle}>Área para Pedido de Faltantes</Text>
+            <Text style={{ fontSize: 13, color: "#475569", marginBottom: 14, textAlign: "center" }}>
+              Seleccione explícitamente el área operativa responsable de estos {areaPrompt.missingIngredients.length} insumo(s) antes de enviar a Compras.
+            </Text>
+
+            <View style={{ flexDirection: "row", gap: 10, marginBottom: 14 }}>
+              {[
+                { id: "cocina", label: "🍳 Cocina" },
+                { id: "barra", label: "☕ Barra" },
+              ].map((opt) => {
+                const active = areaPrompt.selectedOrderArea === opt.id;
+                return (
+                  <TouchableOpacity
+                    key={opt.id}
+                    style={{
+                      flex: 1,
+                      paddingVertical: 12,
+                      borderRadius: 10,
+                      borderWidth: 1.5,
+                      borderColor: active ? "#0038A8" : "#cbd5e1",
+                      backgroundColor: active ? "#eff6ff" : "#f8fafc",
+                      alignItems: "center",
+                    }}
+                    onPress={() =>
+                      setAreaPrompt((prev) => ({
+                        ...prev,
+                        selectedOrderArea: opt.id,
+                        error: "",
+                      }))
+                    }
+                    disabled={isSubmittingPurchase}
+                  >
+                    <Text style={{ fontSize: 14, fontWeight: "700", color: active ? "#0038A8" : "#475569" }}>
+                      {opt.label}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+
+            {areaPrompt.error ? (
+              <View style={{ backgroundColor: "#fef2f2", borderWidth: 1, borderColor: "#fecaca", borderRadius: 8, padding: 10, marginBottom: 12 }}>
+                <Text style={{ fontSize: 12, fontWeight: "600", color: "#b91c1c" }}>{areaPrompt.error}</Text>
+              </View>
+            ) : null}
+
+            <View style={styles.modalActions}>
+              <TouchableOpacity
+                style={styles.cancelBtn}
+                onPress={() => {
+                  purchaseAttemptIdRef.current = null;
+                  setAreaPrompt({ visible: false, missingIngredients: [], selectedOrderArea: "", error: "" });
+                }}
+                disabled={isSubmittingPurchase}
+              >
+                <Text style={styles.cancelBtnText}>Cancelar</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[styles.saveBtn, isSubmittingPurchase && { opacity: 0.6 }]}
+                onPress={() => submitMissingToPurchases(areaPrompt.missingIngredients, areaPrompt.selectedOrderArea)}
+                disabled={isSubmittingPurchase}
+              >
+                <Text style={styles.saveBtnText}>
+                  {isSubmittingPurchase ? "Enviando..." : "Confirmar Pedido"}
+                </Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
       </Modal>
 
       {/* MODAL DE FEEDBACK / ALERTAS */}

@@ -102,7 +102,7 @@ export default function RecipesScreen() {
     setYieldUnit(recipe.yieldUnit || "u");
 
     const mappedIngredients = (recipe.ingredients || []).map((ing) => {
-      const invItem = inventory.find((i) => i.id === ing.ingredientId);
+      const invItem = inventory.find((i) => String(i.id) === String(ing.ingredientId));
       return {
         id: Math.random().toString(),
         ingredientId: ing.ingredientId,
@@ -126,7 +126,7 @@ export default function RecipesScreen() {
       return;
     }
 
-    const ing = inventory.find((i) => i.id === selectedIngId);
+    const ing = inventory.find((i) => String(i.id) === String(selectedIngId));
     if (!ing) return;
 
     if (ingredients.some((i) => i.ingredientId === selectedIngId)) {
@@ -245,7 +245,7 @@ export default function RecipesScreen() {
     const ingredientList = item.ingredients || [];
 
     ingredientList.forEach((ing) => {
-      const invItem = inventory.find((i) => i.id === ing.ingredientId);
+      const invItem = inventory.find((i) => String(i.id) === String(ing.ingredientId));
       totalBatchCost += calculateIngredientCost(ing, invItem);
     });
 
@@ -300,7 +300,7 @@ export default function RecipesScreen() {
             <Text style={styles.noIngredientsText}>Sin ingredientes vinculados. Toca para agregar.</Text>
           ) : (
             ingredientList.map((ing, idx) => {
-              const invItem = inventory.find((i) => i.id === ing.ingredientId);
+              const invItem = inventory.find((i) => String(i.id) === String(ing.ingredientId));
               const ingName = invItem ? invItem.name : (ing.name || "Insumo");
               const lineCost = calculateIngredientCost(ing, invItem);
               return (

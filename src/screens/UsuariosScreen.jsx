@@ -26,7 +26,7 @@ export default function UsuariosScreen() {
   const [email, setEmail] = useState("");
   const [name, setName] = useState("");
   const [password, setPassword] = useState("");
-  const [selectedRole, setSelectedRole] = useState("staff");
+    const [selectedRole, setSelectedRole] = useState("staff");
   const [selectedAreas, setSelectedAreas] = useState([]);
   const [loading, setLoading] = useState(false);
 
@@ -79,7 +79,7 @@ export default function UsuariosScreen() {
       setEmail("");
       setName("");
       setPassword("");
-      setSelectedRole("staff");
+            setSelectedRole("staff");
       setSelectedAreas([]);
       setModalVisible(false);
     } catch (error) {
@@ -89,16 +89,24 @@ export default function UsuariosScreen() {
     }
   };
 
-  const confirmDeleteUser = () => {
+  const confirmDeleteUser = async () => {
     if (deleteModalUser) {
-      deleteUser(deleteModalUser.id);
-      setUsers(prev => prev.filter(u => u.id !== deleteModalUser.id));
-      setDeleteModalUser(null);
+      setLoading(true);
+      try {
+        await deleteUser(deleteModalUser.id);
+        setUsers(prev => prev.filter(u => u.id !== deleteModalUser.id));
+        setDeleteModalUser(null);
+        showAlert("Éxito", "Usuario eliminado de Firebase y Auth correctamente.", "success");
+      } catch (err) {
+        showAlert("Error", err.message || "No se pudo eliminar el usuario", "danger");
+      } finally {
+        setLoading(false);
+      }
     }
   };
 
   const renderUserItem = ({ item }) => {
-    const isSuperAdmin = item.role === "super_admin" || item.email === "abadedu38@gmail.com";
+    const isSuperAdmin = item.role === "super_admin";
     
     return (
       <View style={styles.userCard}>

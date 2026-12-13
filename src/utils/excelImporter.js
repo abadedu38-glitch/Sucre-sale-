@@ -1,5 +1,7 @@
-import * as XLSX from "xlsx";
 import { getFallbackPieceWeight, getFallbackPackageSize } from "../../utils/unitConverter.js";
+import { normalizeText } from "./shoppingListParser.js";
+
+let cachedXLSX = null;
 
 export function parseCleanNumber(val) {
   if (val === null || val === undefined || val === "") return 0;
@@ -72,14 +74,25 @@ function normalizeKey(key) {
 }
 
 /**
- * Ensures SheetJS (XLSX) library is loaded and ready.
+ * Ensures SheetJS (XLSX) library is loaded on-demand (lazy chunk) without bloating initial app boot.
  */
 export async function getXLSX() {
-  if (typeof XLSX !== "undefined" && XLSX.read) {
-    return XLSX;
+  if (cachedXLSX && cachedXLSX.read) {
+    return cachedXLSX;
   }
   if (typeof window !== "undefined" && window.XLSX && window.XLSX.read) {
-    return window.XLSX;
+    cachedXLSX = window.XLSX;
+    return cachedXLSX;
+  }
+  try {
+    const mod = await import("xlsx");
+    const lib = mod?.default && mod.default.read ? mod.default : mod;
+    if (lib && lib.read) {
+      cachedXLSX = lib;
+      return cachedXLSX;
+    }
+  } catch (dynamicErr) {
+    console.warn("Dynamic xlsx import fallback:", dynamicErr);
   }
   try {
     if (typeof window !== "undefined") {
@@ -101,12 +114,15 @@ export async function getXLSX() {
         script.onerror = () => reject(new Error("No se pudo cargar la librería SheetJS CDN."));
         document.head.appendChild(script);
       });
-      if (window.XLSX) return window.XLSX;
+      if (window.XLSX) {
+        cachedXLSX = window.XLSX;
+        return cachedXLSX;
+      }
     }
   } catch (e) {
     console.warn("SheetJS loading fallback warning:", e);
   }
-  return XLSX;
+  return cachedXLSX;
 }
 
 /**
@@ -441,9 +457,17 @@ export async function processInventoryExcel(file, currentInventory, addIngredien
         const parsedPkgSize = parseCleanNumber(rawPkgSize);
         const purchasePackageSize = parsedPkgSize > 0 ? parsedPkgSize : getFallbackPackageSize(name);
 
-        const existing = currentInventory.find(
-          (ing) => ing.name && ing.name.trim().toLowerCase() === name.toLowerCase()
-        );
+        const normName = normalizeText(name);
+        const normSupplier = normalizeText(supplier);
+
+        const existing = currentInventory.find((ing) => {
+          if (!ing.name || ing.status === "deleted") return false;
+          if (normalizeText(ing.name) !== normName) return false;
+          if (normSupplier && ing.supplier) {
+            return normalizeText(ing.supplier) === normSupplier;
+          }
+          return true;
+        });
 
         if (existing) {
           updateIngredient(existing.id, {
@@ -976,7 +1000,7 @@ export async function processRecipesExcel(file, currentInventory, param3, param4
             const generatedId = `ing_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`;
             foundIng = { id: generatedId, ...newIngData };
             tempInventory.push(foundIng);
-            addIngredient(newIngData);
+            addIngredient(foundIng);
           }
 
           recipeIngredients.push({
